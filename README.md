@@ -3,6 +3,8 @@
 Pick an airport → listen to its LiveATC feeds → watch the traffic on a live airport diagram. Optionally, transcribe the
 radio with a local Whisper model and highlight the aircraft being talked to.
 
+![Live ATC Map at JFK: Tower and Ground feeds playing, live traffic on the airport diagram, and Swiss 14V highlighted on the map after Tower calls it in the transcript](docs/screenshot.png)
+
 ## Launch
 
 **Requirements:** [Node.js](https://nodejs.org) 18 or newer. No `npm install` needed — there are no dependencies.
