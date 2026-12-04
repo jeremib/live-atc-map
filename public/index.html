@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Live ATC Map</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2c1.1 0 1.8 1.4 1.8 3v7.2l10.2 6v2.6l-10.2-3.2v6.4l3 2.3V28l-4.8-1.4L11.2 28v-1.7l3-2.3v-6.4L4 20.8v-2.6l10.2-6V5c0-1.6.7-3 1.8-3z' fill='%23f2b544'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <aside id="panel">
+    <header class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">LIVE&nbsp;ATC <em>MAP</em></span>
+    </header>
+
+    <div class="search">
+      <input id="search" type="search" autocomplete="off" spellcheck="false"
+             placeholder="Airport — ICAO, IATA, name or city" aria-label="Search airports" />
+      <ul id="results" role="listbox" hidden></ul>
+    </div>
+
+    <section id="airport" hidden>
+      <div class="ap-head">
+        <div class="ap-code" id="ap-code"></div>
+        <div class="ap-meta">
+          <div class="ap-name" id="ap-name"></div>
+          <div class="ap-sub" id="ap-sub"></div>
+        </div>
+      </div>
+      <div class="metar" id="metar" hidden>
+        <span class="cat" id="metar-cat"></span>
+        <code id="metar-raw"></code>
+      </div>
+    </section>
+
+    <section id="feeds-section" class="block" hidden>
+      <div class="block-head">
+        <h2>Frequencies <span class="sub">LiveATC</span></h2>
+        <div class="head-actions">
+          <label class="tx-toggle" id="tx-toggle" hidden title="Transcribe feeds with local Whisper and highlight the aircraft being talked to">
+            <input type="checkbox" id="transcribe" /> Transcribe
+          </label>
+          <button id="center-pan" class="link" title="Reset every feed to both ears" hidden>Center all</button>
+          <button id="stop-all" class="link" hidden>Stop all</button>
+        </div>
+      </div>
+      <ul id="feeds"></ul>
+      <form id="add-feed" class="add-feed">
+        <input id="add-feed-input" placeholder="Add feed name or LiveATC link" spellcheck="false" autocomplete="off" />
+        <button type="submit">Add</button>
+      </form>
+    </section>
+
+    <section id="traffic-section" class="block grow" hidden>
+      <div class="block-head">
+        <h2>Traffic <span class="sub" id="traffic-count"></span></h2>
+        <div class="filters">
+          <label>Range
+            <select id="radius">
+              <option value="5">5 nm</option>
+              <option value="10">10 nm</option>
+              <option value="15" selected>15 nm</option>
+              <option value="30">30 nm</option>
+              <option value="60">60 nm</option>
+            </select>
+          </label>
+          <label>Below
+            <select id="ceiling">
+              <option value="Infinity">Any alt</option>
+              <option value="18000">18,000 ft</option>
+              <option value="10000" selected>10,000 ft</option>
+              <option value="5000">5,000 ft</option>
+              <option value="0">On ground</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="traffic">
+          <thead><tr><th>Callsign</th><th>Type</th><th class="r">Alt</th><th class="r">Spd</th><th class="r">Dist</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="credits">
+      Audio <a href="https://www.liveatc.net" target="_blank" rel="noopener">LiveATC.net</a> ·
+      Traffic <a id="src-link" href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> ·
+      Airports <a href="https://ourairports.com" target="_blank" rel="noopener">OurAirports</a> ·
+      Layout © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a>
+    </footer>
+  </aside>
+
+  <main id="stage">
+    <div id="map"></div>
+
+    <div id="welcome" class="welcome">
+      <h1>Pick an airport.</h1>
+      <p>Hear the tower and watch the traffic it's talking to, live.</p>
+      <div class="chips" id="chips"></div>
+    </div>
+
+    <div class="hud top-left" id="status" hidden>
+      <span class="dot"></span><span id="status-text">Connecting…</span>
+    </div>
+
+    <div class="hud top-right-controls">
+      <div class="seg" role="group" aria-label="Basemap">
+        <button data-base="dark" class="on">Diagram</button>
+        <button data-base="sat">Satellite</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="trails" checked /> Trails</label>
+      <label class="toggle"><input type="checkbox" id="labels" checked /> Tags</label>
+    </div>
+
+    <div class="hud legend" id="legend" hidden>
+      <span><i style="--c:var(--alt-gnd)"></i>Ground</span>
+      <span><i style="--c:var(--alt-1)"></i>&lt;1k</span>
+      <span><i style="--c:var(--alt-2)"></i>1–5k</span>
+      <span><i style="--c:var(--alt-3)"></i>5–15k</span>
+      <span><i style="--c:var(--alt-4)"></i>15k+</span>
+    </div>
+
+    <div class="hud card" id="card" hidden></div>
+
+    <section class="hud txlog" id="txlog" hidden aria-live="polite">
+      <header><span class="txlog-title">Transcript</span><span class="txlog-status" id="txlog-status"></span>
+        <button class="link" id="txlog-clear" title="Clear transcript">Clear</button></header>
+      <ol id="txlog-list"></ol>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/callsign.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
